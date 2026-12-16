@@ -1,4 +1,3 @@
-python
 """
 PhishGuard — Phishing URL Scanner
 Flask web app that scores a URL as legitimate or phishing using a
