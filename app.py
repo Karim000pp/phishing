@@ -1,4 +1,4 @@
-```python
+python
 """
 PhishGuard — Phishing URL Scanner
 Flask web app that scores a URL as legitimate or phishing using a
@@ -28,12 +28,21 @@ VIRUSTOTAL_API_KEY = os.environ.get("VIRUSTOTAL_API_KEY", "")
 
 app = Flask(__name__)
 
+# Load trained model
+if not os.path.isfile(MODEL_PATH):
+    raise FileNotFoundError(
+        f"Model file not found: {MODEL_PATH}. "
+        "Make sure phishing_model.pkl is uploaded to the GitHub repository root."
+    )
+
 _bundle = joblib.load(MODEL_PATH)
+
 MODEL = _bundle["model"]
 TRAIN_ACCURACY = _bundle.get("accuracy")
 TRAIN_AUC = _bundle.get("roc_auc")
 
-# Human-readable descriptions for the signal breakdown panel shown in the UI
+
+# Human-readable descriptions for the signal breakdown panel
 SIGNAL_DEFS = [
     ("IsHTTPS", "Uses HTTPS", lambda v: "Yes" if v else "No", lambda v: v == 0),
     ("IsDomainIP", "Domain is a raw IP address", lambda v: "Yes" if v else "No", lambda v: v == 1),
@@ -54,13 +63,11 @@ def build_signal_breakdown(feats: dict):
     for key, label, fmt, is_risky in SIGNAL_DEFS:
         value = feats[key]
 
-        signals.append(
-            {
-                "label": label,
-                "value": fmt(value),
-                "risky": bool(is_risky(value)),
-            }
-        )
+        signals.append({
+            "label": label,
+            "value": fmt(value),
+            "risky": bool(is_risky(value)),
+        })
 
     return signals
 
@@ -76,7 +83,7 @@ def predict_url(url: str):
     proba_legit = float(MODEL.predict_proba(vector)[0][1])
     proba_phish = 1.0 - proba_legit
 
-    # Safety net: detect suspected brand typosquatting
+    # Safety net for suspected brand typosquatting
     if feats.get("IsTyposquatSuspected") and not feats.get("IsBrandExactMatch"):
         proba_phish = max(proba_phish, 0.93)
         proba_legit = 1.0 - proba_phish
@@ -147,8 +154,11 @@ def api_enrich():
 
     with ThreadPoolExecutor(max_workers=3) as ex:
         vt_future = ex.submit(
-            get_virustotal_report, url, VIRUSTOTAL_API_KEY
+            get_virustotal_report,
+            url,
+            VIRUSTOTAL_API_KEY
         )
+
         whois_future = ex.submit(get_whois_info, domain)
         dns_future = ex.submit(get_dns_info, domain)
 
@@ -167,17 +177,15 @@ def api_enrich():
         dns_info=dns_info,
     )
 
-    return jsonify(
-        {
-            "url": url,
-            "domain": domain,
-            "ml": ml_result,
-            "virustotal": virustotal,
-            "whois": whois_info,
-            "dns": dns_info,
-            "holistic": holistic,
-        }
-    )
+    return jsonify({
+        "url": url,
+        "domain": domain,
+        "ml": ml_result,
+        "virustotal": virustotal,
+        "whois": whois_info,
+        "dns": dns_info,
+        "holistic": holistic,
+    })
 
 
 @app.route("/healthz")
@@ -191,4 +199,3 @@ if __name__ == "__main__":
         host="0.0.0.0",
         port=5000
     )
-```
